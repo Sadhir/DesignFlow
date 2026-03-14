@@ -1,0 +1,108 @@
+{
+  "entities": {
+    "user": {
+      "title": "User",
+      "description": "A designer or team member using the application.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "role": { "type": "string", "enum": ["admin", "designer"] },
+        "hourlyRate": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "email", "role", "hourlyRate", "createdAt"]
+    },
+    "client": {
+      "title": "Client",
+      "description": "A client of the design business.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "phone": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "totalPayments": { "type": "number" },
+        "pendingPayments": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string" }
+      },
+      "required": ["name", "createdAt", "createdBy"]
+    },
+    "project": {
+      "title": "Project",
+      "description": "A design project for a client.",
+      "type": "object",
+      "properties": {
+        "clientId": { "type": "string" },
+        "name": { "type": "string" },
+        "type": { "type": "string", "enum": ["Wedding Card", "Logo", "Banner", "Social Media Post", "Flyer", "Poster", "Other"] },
+        "description": { "type": "string" },
+        "deadline": { "type": "string", "format": "date-time" },
+        "priority": { "type": "string", "enum": ["Low", "Medium", "High", "Urgent"] },
+        "difficulty": { "type": "string", "enum": ["Easy", "Medium", "Complex", "Premium"] },
+        "estimatedHours": { "type": "number" },
+        "suggestedPriceRange": { "type": "string" },
+        "complexityMultiplier": { "type": "number" },
+        "revisionLimit": { "type": "number" },
+        "revisionsUsed": { "type": "number" },
+        "urgentFeeMultiplier": { "type": "number" },
+        "status": { "type": "string", "enum": ["Pending", "In Progress", "Review", "Completed", "Cancelled"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string" }
+      },
+      "required": ["clientId", "name", "type", "status", "createdAt", "createdBy"]
+    },
+    "timeEntry": {
+      "title": "Time Entry",
+      "description": "A record of time spent on a project.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string" },
+        "startTime": { "type": "string", "format": "date-time" },
+        "endTime": { "type": "string", "format": "date-time" },
+        "durationSeconds": { "type": "number" },
+        "billable": { "type": "boolean" },
+        "createdBy": { "type": "string" }
+      },
+      "required": ["projectId", "startTime", "durationSeconds", "billable", "createdBy"]
+    },
+    "quote": {
+      "title": "Quote",
+      "description": "A quotation generated for a project.",
+      "type": "object",
+      "properties": {
+        "projectId": { "type": "string" },
+        "clientId": { "type": "string" },
+        "totalDesignCost": { "type": "number" },
+        "printingCost": { "type": "number" },
+        "totalCost": { "type": "number" },
+        "status": { "type": "string", "enum": ["Draft", "Sent", "Accepted", "Rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "createdBy": { "type": "string" }
+      },
+      "required": ["projectId", "clientId", "totalDesignCost", "totalCost", "status", "createdAt", "createdBy"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/user" },
+      "description": "Stores user profiles."
+    },
+    "/clients/{clientId}": {
+      "schema": { "$ref": "#/entities/client" },
+      "description": "Stores client records."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/project" },
+      "description": "Stores design projects."
+    },
+    "/timeEntries/{timeEntryId}": {
+      "schema": { "$ref": "#/entities/timeEntry" },
+      "description": "Stores time tracking entries."
+    },
+    "/quotes/{quoteId}": {
+      "schema": { "$ref": "#/entities/quote" },
+      "description": "Stores generated quotes."
+    }
+  }
+}

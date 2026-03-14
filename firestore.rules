@@ -1,0 +1,159 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocCreator() {
+      return isAuthenticated() && request.auth.uid == resource.data.createdBy;
+    }
+
+    function uidUnchanged() {
+      return !('createdBy' in request.resource.data) || request.resource.data.createdBy == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('createdBy' in request.resource.data) || request.resource.data.createdBy == resource.data.createdBy;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && (
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
+        (request.auth.token.email == "mfm.sadhir@gmail.com" && request.auth.token.email_verified == true)
+      );
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.email is string && isValidEmail(data.email) &&
+             data.role in ['admin', 'designer'] &&
+             data.hourlyRate is number && data.hourlyRate >= 0 &&
+             data.createdAt is string;
+    }
+
+    function isValidClient(data) {
+      return data.name is string && data.name.size() > 0 && data.name.size() < 150 &&
+             (!('phone' in data) || (data.phone is string && data.phone.size() < 50)) &&
+             (!('email' in data) || (data.email is string && (data.email.size() == 0 || isValidEmail(data.email)))) &&
+             (!('totalPayments' in data) || data.totalPayments is number) &&
+             (!('pendingPayments' in data) || data.pendingPayments is number) &&
+             data.createdAt is string &&
+             data.createdBy is string;
+    }
+
+    function isValidProject(data) {
+      return data.clientId is string && data.clientId.size() > 0 &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 200 &&
+             data.type in ["Wedding Card", "Logo", "Banner", "Social Media Post", "Flyer", "Poster", "Other"] &&
+             (!('description' in data) || (data.description is string && data.description.size() < 5000)) &&
+             (!('deadline' in data) || data.deadline is string) &&
+             (!('priority' in data) || data.priority in ["Low", "Medium", "High", "Urgent"]) &&
+             (!('difficulty' in data) || data.difficulty in ["Easy", "Medium", "Complex", "Premium"]) &&
+             (!('estimatedHours' in data) || data.estimatedHours is number) &&
+             (!('suggestedPriceRange' in data) || data.suggestedPriceRange is string) &&
+             (!('complexityMultiplier' in data) || data.complexityMultiplier is number) &&
+             (!('revisionLimit' in data) || data.revisionLimit is number) &&
+             (!('revisionsUsed' in data) || data.revisionsUsed is number) &&
+             (!('urgentFeeMultiplier' in data) || data.urgentFeeMultiplier is number) &&
+             data.status in ["Pending", "In Progress", "Review", "Completed", "Cancelled"] &&
+             data.createdAt is string &&
+             data.createdBy is string;
+    }
+
+    function isValidTimeEntry(data) {
+      return data.projectId is string && data.projectId.size() > 0 &&
+             data.startTime is string &&
+             (!('endTime' in data) || data.endTime is string) &&
+             data.durationSeconds is number && data.durationSeconds >= 0 &&
+             data.billable is bool &&
+             data.createdBy is string;
+    }
+
+    function isValidQuote(data) {
+      return data.projectId is string && data.projectId.size() > 0 &&
+             data.clientId is string && data.clientId.size() > 0 &&
+             data.totalDesignCost is number && data.totalDesignCost >= 0 &&
+             (!('printingCost' in data) || (data.printingCost is number && data.printingCost >= 0)) &&
+             data.totalCost is number && data.totalCost >= 0 &&
+             data.status in ["Draft", "Sent", "Accepted", "Rejected"] &&
+             data.createdAt is string &&
+             data.createdBy is string;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      // Users can read their own profile, admins can read all
+      allow read: if isOwner(userId) || isAdmin();
+      
+      // Only admins can create users, or users can create their own profile if they are the default admin
+      allow create: if isAuthenticated() && isValidUser(request.resource.data) && (isAdmin() || (isOwner(userId) && request.resource.data.role == 'admin' && request.auth.token.email == "mfm.sadhir@gmail.com"));
+      
+      // Admins can update any user. Users can update their own profile but cannot change their role.
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) && (
+        isAdmin() || 
+        (isOwner(userId) && request.resource.data.role == resource.data.role)
+      );
+      
+      allow delete: if isAdmin();
+    }
+
+    match /clients/{clientId} {
+      // Any authenticated user in the team can read clients
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidClient(request.resource.data) && uidUnchanged();
+      allow update: if isAuthenticated() && isValidClient(request.resource.data) && uidNotModified();
+      allow delete: if isAdmin() || isDocCreator();
+    }
+
+    match /projects/{projectId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidProject(request.resource.data) && uidUnchanged();
+      allow update: if isAuthenticated() && isValidProject(request.resource.data) && uidNotModified();
+      allow delete: if isAdmin() || isDocCreator();
+    }
+
+    match /timeEntries/{timeEntryId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidTimeEntry(request.resource.data) && uidUnchanged();
+      allow update: if isAuthenticated() && isValidTimeEntry(request.resource.data) && uidNotModified();
+      allow delete: if isAdmin() || isDocCreator();
+    }
+
+    match /quotes/{quoteId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidQuote(request.resource.data) && uidUnchanged();
+      allow update: if isAuthenticated() && isValidQuote(request.resource.data) && uidNotModified();
+      allow delete: if isAdmin() || isDocCreator();
+    }
+  }
+}
